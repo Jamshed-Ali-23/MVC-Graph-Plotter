@@ -17,54 +17,167 @@ def parse_math_query(query):
         # Get API key from environment variables
         OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
         if not OPENAI_API_KEY:
-            raise ValueError("OpenAI API key not found. Please set OPENAI_API_KEY environment variable.")
+            # Try fallback parsing without AI
+            return fallback_parse(query)
         
         client = OpenAI(api_key=OPENAI_API_KEY)
         
-        # System prompt to guide the AI in converting natural language to math expressions
-        system_prompt = """You are a mathematical expression parser. Convert natural language descriptions of multivariable functions into SymPy-compatible mathematical expressions.
+        # Enhanced system prompt with more examples and better instructions
+        system_prompt = """You are a mathematical expression parser specialized in multivariable calculus. Convert natural language descriptions into SymPy-compatible mathematical expressions using ONLY x and y as variables.
 
-Rules:
-1. Use 'x' and 'y' as variables for 2D functions
-2. Use standard mathematical functions: sin, cos, tan, exp, log, sqrt, etc.
-3. Use ** for exponentiation (not ^)
-4. Return only the mathematical expression, no explanations
-5. For ambiguous requests, assume f(x,y) format
-6. Use proper SymPy syntax
+CRITICAL RULES:
+1. ONLY use variables 'x' and 'y' 
+2. Use ** for exponentiation (never ^)
+3. Use * for multiplication explicitly
+4. Return ONLY the mathematical expression, no explanations or extra text
+5. Use standard Python/SymPy function names
 
-Examples:
-- "x squared plus y squared" → "x**2 + y**2"
-- "sine of x times cosine of y" → "sin(x) * cos(y)"
-- "exponential of negative x plus y" → "exp(-x + y)"
-- "x to the power of 2 minus y cubed" → "x**2 - y**3"""
+FUNCTION MAPPINGS:
+- "squared" or "to the power of 2" → **2
+- "cubed" or "to the power of 3" → **3
+- "sine" or "sin" → sin()
+- "cosine" or "cos" → cos()
+- "tangent" or "tan" → tan()
+- "exponential" or "e to the power" → exp()
+- "natural log" or "ln" → log()
+- "square root" → sqrt()
+- "absolute value" → abs()
+
+EXAMPLES:
+Input: "x squared plus y squared"
+Output: x**2 + y**2
+
+Input: "sine of x times cosine of y"
+Output: sin(x) * cos(y)
+
+Input: "paraboloid"
+Output: x**2 + y**2
+
+Input: "saddle point"
+Output: x**2 - y**2
+
+Input: "Gaussian function"
+Output: exp(-(x**2 + y**2))
+
+Input: "x cubed minus 3 times x times y squared"
+Output: x**3 - 3*x*y**2
+
+Convert the following description to a mathematical expression:"""
 
         response = client.chat.completions.create(
             model="gpt-4o",
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"Convert this to a mathematical expression: {query}"}
+                {"role": "user", "content": query}
             ],
-            max_tokens=150,
-            temperature=0.1  # Low temperature for consistent parsing
+            max_tokens=100,
+            temperature=0.0  # Zero temperature for consistent parsing
         )
         
-        expression = response.choices[0].message.content.strip()
+        expression = response.choices[0].message.content or ""
+        expression = expression.strip()
         
-        # Clean up the expression (remove quotes, extra spaces, etc.)
-        expression = expression.replace('"', '').replace("'", '').strip()
+        # Clean up the expression thoroughly
+        expression = clean_expression(expression)
         
-        return expression
+        # Validate the parsed expression
+        if validate_parsed_expression(expression):
+            return expression
+        else:
+            # If validation fails, try fallback
+            return fallback_parse(query)
         
     except Exception as e:
-        # If AI parsing fails, try to detect simple patterns
-        if "=" in query:
-            # Extract expression after = sign
-            parts = query.split("=")
-            if len(parts) >= 2:
-                return parts[-1].strip()
+        # If AI parsing fails completely, use fallback
+        return fallback_parse(query)
+
+def clean_expression(expression):
+    """Clean and standardize the mathematical expression."""
+    # Remove quotes, backticks, and extra whitespace
+    expression = expression.replace('"', '').replace("'", '').replace('`', '').strip()
+    
+    # Remove common prefixes that might be included
+    prefixes = ['expression:', 'output:', 'result:', 'answer:']
+    for prefix in prefixes:
+        if expression.lower().startswith(prefix):
+            expression = expression[len(prefix):].strip()
+    
+    # Replace common incorrect notations
+    expression = expression.replace('^', '**')  # Fix exponentiation
+    expression = expression.replace('ln(', 'log(')  # SymPy uses log for natural log
+    
+    return expression
+
+def validate_parsed_expression(expression):
+    """Quick validation of parsed expression."""
+    try:
+        import sympy as sp
+        from sympy.abc import x, y
         
-        # Return the original query as fallback
-        return query
+        # Try to parse with SymPy
+        expr = sp.sympify(expression)
+        
+        # Check if it only contains x, y, and constants
+        variables = expr.free_symbols
+        allowed_vars = {x, y}
+        
+        return variables.issubset(allowed_vars)
+    except:
+        return False
+
+def fallback_parse(query):
+    """Fallback parsing without AI for common patterns."""
+    query_lower = query.lower().strip()
+    
+    # Common pattern mappings
+    patterns = {
+        'paraboloid': 'x**2 + y**2',
+        'saddle': 'x**2 - y**2',
+        'saddle point': 'x**2 - y**2',
+        'gaussian': 'exp(-(x**2 + y**2))',
+        'bell curve': 'exp(-(x**2 + y**2))',
+        'cone': 'sqrt(x**2 + y**2)',
+        'monkey saddle': 'x**3 - 3*x*y**2',
+        'x squared plus y squared': 'x**2 + y**2',
+        'x^2 + y^2': 'x**2 + y**2',
+        'sin(x)*cos(y)': 'sin(x)*cos(y)',
+        'sine x cosine y': 'sin(x)*cos(y)',
+    }
+    
+    # Check for direct pattern matches
+    for pattern, expression in patterns.items():
+        if pattern in query_lower:
+            return expression
+    
+    # Try to extract mathematical expression if it contains =
+    if "=" in query:
+        parts = query.split("=")
+        if len(parts) >= 2:
+            candidate = parts[-1].strip()
+            # Clean up the candidate
+            candidate = candidate.replace('^', '**')
+            return candidate
+    
+    # If nothing else works, try to clean the input directly
+    cleaned = query.replace('^', '**').replace('ln(', 'log(')
+    
+    # Basic pattern replacements
+    replacements = {
+        'x squared': 'x**2',
+        'y squared': 'y**2',
+        'x cubed': 'x**3',
+        'y cubed': 'y**3',
+        'sine': 'sin',
+        'cosine': 'cos',
+        'times': '*',
+        'plus': '+',
+        'minus': '-',
+    }
+    
+    for old, new in replacements.items():
+        cleaned = cleaned.replace(old, new)
+    
+    return cleaned
 
 def extract_function_from_query(query):
     """
