@@ -1,7 +1,6 @@
 import streamlit as st
 import numpy as np
 from plot_utils import create_surface_plot, create_contour_plot, create_gradient_field, validate_expression
-from nlp_parser import parse_math_query, extract_function_from_query
 import os
 
 # Page configuration
@@ -156,8 +155,8 @@ has_api_key = bool(os.getenv("OPENAI_API_KEY"))
 # Enhanced header with custom styling
 st.markdown("""
 <div class="main-header">
-    <h1 class="main-title">🧠 Multivariable Calculus AI Plotter</h1>
-    <p class="subtitle">Transform mathematical expressions into stunning 3D visualizations with AI-powered natural language processing</p>
+    <h1 class="main-title">🧠 Multivariable Calculus Plotter</h1>
+    <p class="subtitle">Transform mathematical expressions into stunning 3D visualizations</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -209,22 +208,16 @@ st.sidebar.markdown("**🎛️ Visualization Quality**")
 resolution = st.sidebar.slider("Resolution", min_value=50, max_value=200, value=100, step=10, help="Higher values create smoother plots but take longer to render")
 arrow_density = st.sidebar.slider("Vector Field Density", min_value=10, max_value=30, value=15, step=2, help="Number of arrows shown in gradient field")
 
-# API Key status
+# Plotting tips
 st.sidebar.markdown("---")
-if has_api_key:
-    st.sidebar.markdown("""
-    <div style="background: linear-gradient(45deg, #56ab2f, #a8e6cf); padding: 1rem; border-radius: 10px; color: white;">
-        <strong>✅ AI Ready</strong><br>
-        Natural language input enabled
-    </div>
-    """, unsafe_allow_html=True)
-else:
-    st.sidebar.markdown("""
-    <div style="background: linear-gradient(45deg, #ff6b6b, #ffa500); padding: 1rem; border-radius: 10px; color: white;">
-        <strong>⚠️ API Key Needed</strong><br>
-        Set OPENAI_API_KEY for AI features
-    </div>
-    """, unsafe_allow_html=True)
+st.sidebar.markdown("""
+<div style="background: linear-gradient(45deg, #4facfe, #00f2fe); padding: 1rem; border-radius: 10px; color: white;">
+    <strong>💡 Quick Tips</strong><br>
+    • Use ** for powers (x**2)<br>
+    • Use * for multiplication<br>
+    • Try the example buttons below
+</div>
+""", unsafe_allow_html=True)
 
 # Input section with enhanced styling
 st.markdown("""
@@ -233,127 +226,51 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# Enhanced input method selection
-if has_api_key:
-    input_options = ["🤖 Natural Language (AI-powered)", "⚡ Direct Mathematical Expression"]
-    default_option = 0
-else:
-    input_options = ["⚡ Direct Mathematical Expression", "🤖 Natural Language (Requires API Key)"]
-    default_option = 0
+# Direct mathematical expression input only
+st.markdown("""
+<div style="background: linear-gradient(45deg, #667eea, #764ba2); padding: 1rem; border-radius: 10px; margin: 1rem 0;">
+    <h4 style="color: white; margin: 0;">⚡ Enter Mathematical Expression</h4>
+</div>
+""", unsafe_allow_html=True)
 
-input_method = st.radio(
-    "**Choose your input method:**",
-    input_options,
-    index=default_option,
-    key="input_method",
-    help="Natural language allows you to describe functions in plain English"
+user_input = st.text_input(
+    "Mathematical Expression f(x,y):",
+    placeholder="e.g., x**2 + y**2, sin(x)*cos(y), exp(-x**2-y**2)",
+    help="Use ** for powers, * for multiplication, and standard math functions",
+    label_visibility="collapsed"
 )
 
-# Enhanced input fields with better styling
-if "Natural Language" in input_method and has_api_key:
-    st.markdown("""
-    <div style="background: linear-gradient(45deg, #4facfe, #00f2fe); padding: 1rem; border-radius: 10px; margin: 1rem 0;">
-        <h4 style="color: white; margin: 0;">🗣️ Describe your function in plain English</h4>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    user_input = st.text_area(
-        "",
-        placeholder="Try: 'Plot a paraboloid' or 'Show me sine of x times cosine of y' or 'Graph a saddle point function'",
-        height=120,
-        help="Describe the mathematical function you want to visualize using natural language"
-    )
-    use_ai = True
-    
-    # Show some example prompts
-    with st.expander("💡 Example Natural Language Prompts"):
+# Show quick reference
+with st.expander("📚 Mathematical Function Reference"):
+    col1, col2 = st.columns(2)
+    with col1:
         st.markdown("""
-        - "Plot x squared plus y squared"
-        - "Show me a sine wave in x direction times cosine in y"
-        - "Graph the function x cubed minus 3xy squared"
-        - "Display a Gaussian bell curve function"
-        - "Plot a saddle point at the origin"
-        - "Show me an exponential decay function"
+        **Basic Operations:**
+        - Addition: `+`
+        - Subtraction: `-`
+        - Multiplication: `*`
+        - Division: `/`
+        - Power: `**`
         """)
-
-elif "Natural Language" in input_method and not has_api_key:
-    st.warning("🔑 Natural language input requires an OpenAI API key. Please set up your API key to use this feature.")
-    st.info("For now, please use direct mathematical expression input below.")
-    
-    user_input = st.text_input(
-        "Enter mathematical expression f(x,y):",
-        placeholder="e.g., x**2 + y**2, sin(x)*cos(y), exp(-x**2-y**2)",
-        help="Enter your function using standard mathematical notation"
-    )
-    use_ai = False
-    
-else:
-    st.markdown("""
-    <div style="background: linear-gradient(45deg, #667eea, #764ba2); padding: 1rem; border-radius: 10px; margin: 1rem 0;">
-        <h4 style="color: white; margin: 0;">⚡ Enter Mathematical Expression</h4>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    user_input = st.text_input(
-        "",
-        placeholder="e.g., x**2 + y**2, sin(x)*cos(y), exp(-x**2-y**2)",
-        help="Use ** for powers, * for multiplication, and standard math functions"
-    )
-    use_ai = False
-    
-    # Show quick reference
-    with st.expander("📚 Mathematical Function Reference"):
-        col1, col2 = st.columns(2)
-        with col1:
-            st.markdown("""
-            **Basic Operations:**
-            - Addition: `+`
-            - Subtraction: `-`
-            - Multiplication: `*`
-            - Division: `/`
-            - Power: `**`
-            """)
-        with col2:
-            st.markdown("""
-            **Functions:**
-            - `sin(x)`, `cos(x)`, `tan(x)`
-            - `exp(x)`, `log(x)`, `sqrt(x)`
-            - `abs(x)`, `pi`, `e`
-            """)
+    with col2:
+        st.markdown("""
+        **Functions:**
+        - `sin(x)`, `cos(x)`, `tan(x)`
+        - `exp(x)`, `log(x)`, `sqrt(x)`
+        - `abs(x)`, `pi`, `e`
+        """)
 
 # Process input and generate plots
 if user_input:
     try:
         with st.spinner("🔄 Processing your input..."):
-            if use_ai:
-                # Enhanced AI processing with better feedback
-                st.markdown("""
-                <div class="info-gradient">
-                    <strong>🤖 AI is interpreting your request...</strong><br>
-                    Converting natural language to mathematical expression
-                </div>
-                """, unsafe_allow_html=True)
-                
-                # Extract and clean the query
-                cleaned_query = extract_function_from_query(user_input)
-                
-                # Parse with AI
-                parsed_expression = parse_math_query(cleaned_query)
-                
-                st.markdown(f"""
-                <div class="success-box">
-                    <strong>✅ AI Parsed Expression:</strong> <code>{parsed_expression}</code>
-                </div>
-                """, unsafe_allow_html=True)
-                expression = parsed_expression
-            else:
-                # Use direct input
-                expression = user_input
-                st.markdown(f"""
-                <div class="success-box">
-                    <strong>✅ Expression Ready:</strong> <code>{expression}</code>
-                </div>
-                """, unsafe_allow_html=True)
+            # Use direct input only
+            expression = user_input
+            st.markdown(f"""
+            <div class="success-box">
+                <strong>✅ Expression Ready:</strong> <code>{expression}</code>
+            </div>
+            """, unsafe_allow_html=True)
             
             # Validate the expression
             is_valid, validation_message = validate_expression(expression)
@@ -463,7 +380,6 @@ if user_input:
         st.markdown("""
         <div style="background: linear-gradient(45deg, #ffecd2 0%, #fcb69f 100%); padding: 1rem; border-radius: 10px; margin: 1rem 0;">
             <strong>💡 Troubleshooting Tips:</strong><br>
-            • Make sure your OpenAI API key is set correctly for natural language input<br>
             • Use standard mathematical notation: ** for powers, * for multiplication<br>
             • Supported functions: sin, cos, tan, exp, log, sqrt, abs, etc.<br>
             • Variables must be 'x' and 'y' only
@@ -508,7 +424,6 @@ if not user_input:
 # Check if an example function was selected
 if 'example_func' in st.session_state and st.session_state.example_func:
     user_input = st.session_state.example_func
-    use_ai = False
     st.session_state.example_func = None  # Reset after use
 
 # Enhanced information section with better styling
@@ -559,15 +474,6 @@ with st.expander("📚 Complete Usage Guide & Reference"):
         """)
     
     st.markdown("""
-    ### 🗣️ Natural Language Examples
-    If you have an API key set up, you can use natural language:
-    - "Plot x squared plus y squared"
-    - "Show me a sine wave in x direction times cosine in y"
-    - "Graph a Gaussian bell curve function"
-    - "Display a saddle point at the origin"
-    - "Create a monkey saddle surface"
-    - "Plot an exponential decay function"
-    
     ### 📊 Understanding the Plots
     - **3D Surface Plot:** Interactive 3D visualization you can rotate and zoom
     - **Contour Plot:** Shows level curves like a topographic map
@@ -578,9 +484,9 @@ with st.expander("📚 Complete Usage Guide & Reference"):
 st.markdown("---")
 st.markdown("""
 <div style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); padding: 2rem; border-radius: 15px; text-align: center; margin: 2rem 0;">
-    <h3 style="color: white; margin-bottom: 1rem;">🧠 Multivariable Calculus AI Plotter</h3>
+    <h3 style="color: white; margin-bottom: 1rem;">🧠 Multivariable Calculus Plotter</h3>
     <p style="color: #f0f8ff; margin: 0;">
-        Built with <strong>Streamlit</strong> • <strong>OpenAI GPT-4</strong> • <strong>SymPy</strong> • <strong>Plotly</strong><br>
+        Built with <strong>Streamlit</strong> • <strong>SymPy</strong> • <strong>Plotly</strong><br>
         Transforming mathematical expressions into beautiful visualizations
     </p>
 </div>
